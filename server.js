@@ -25,7 +25,7 @@ const now=Date.now();if(now-c.t0>1000){c.t0=now;c.n=0}
 if(++c.n>40)return;
 if(!c.st)c.st={};
 for(const k of Object.keys(m.d)){if(k=='__proto__'||k=='constructor')continue;c.st[k]=m.d[k]}
-for(const o of rooms.get(c.room))if(o!==c)send(o,{p:c.id,d:m.d})}}
+const fr=frame(1,Buffer.from(JSON.stringify({p:c.id,d:m.d})));for(const o of rooms.get(c.room))if(o!==c&&!o.s.destroyed&&o.s.writableLength<200000){try{o.s.write(fr)}catch(e){}}}}
 function onData(c,d){
 c.buf=Buffer.concat([c.buf,d]);
 if(c.buf.length>50000){drop(c);return}
