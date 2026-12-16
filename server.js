@@ -3,7 +3,7 @@ const ADMH=process.env.ADMH||'eaec57066ac1fb12f3dc53b71f7cd621eb40da917a775cd1b5
 try{for(const b of JSON.parse(fs.readFileSync(BF,'utf8')))if(b&&b.u)bans.set(String(b.u),b)}catch(e){}
 function saveBans(){try{fs.writeFileSync(BF,JSON.stringify([...bans.values()]))}catch(e){}}
 const PORT=process.env.PORT||8080,rooms=new Map();
-const srv=http.createServer((q,r)=>{r.end('Endless Siege relay OK v5 (voice+bans)\n')});
+const srv=http.createServer((q,r)=>{r.end('Endless Siege relay OK v7 (voice+bans, owners protected)\n')});
 const G='258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
 function frame(op,b){const n=b.length;let h;
 if(n<126)h=Buffer.from([128|op,n]);
@@ -15,11 +15,11 @@ function drop(c){if(c.gone)return;c.gone=1;try{c.s.destroy()}catch(e){}
 if(c.room){const s=rooms.get(c.room);if(s){s.delete(c);for(const o of s)send(o,{x:c.id});if(!s.size)rooms.delete(c.room)}}}
 function adminOp(c,a){c.ab=(c.ab||0);if(c.ab>=10){return}
 const h=crypto.createHash('sha256').update(String(a.code||'')).digest('hex');
-if(h!==ADMH){c.ab++;send(c,{ae:'bad code'});return}
+if(h!==ADMH){c.ab++;send(c,{ae:'bad code'});return}if(a.op=='revoke'){c.adm=0;return}c.adm=1;
 const list=()=>send(c,{bl:[...bans.values()].map(b=>({u:b.u,nm:b.nm,at:b.at}))});
 if(a.op=='list'){list();return}
 if(a.op=='unban'){bans.delete(String(a.u||''));saveBans();list();return}
-if(a.op=='ban'&&c.room){const s=rooms.get(c.room);if(s)for(const o of s){if(o.id===String(a.t||'')&&o!==c){const u=o.u||(o.st&&String(o.st.uid||'').slice(0,16))||'';if(u){bans.set(u,{u,nm:String((o.st&&o.st.nm)||'?').slice(0,28),at:Date.now()});saveBans()}send(o,{ban:1});setTimeout(()=>drop(o),300)}}list()}}
+if(a.op=='ban'&&c.room){const s=rooms.get(c.room);if(s)for(const o of s){if(o.id===String(a.t||'')&&o!==c&&!o.adm){const u=o.u||(o.st&&String(o.st.uid||'').slice(0,16))||'';if(u){bans.set(u,{u,nm:String((o.st&&o.st.nm)||'?').slice(0,28),at:Date.now()});saveBans()}send(o,{ban:1});setTimeout(()=>drop(o),300)}}list()}}
 function onMsg(c,t){let m;try{m=JSON.parse(t)}catch(e){return}
 if(!m||typeof m!='object')return;
 if(m.a&&typeof m.a=='object'){adminOp(c,m.a);return}
@@ -28,7 +28,7 @@ const code=m.j.slice(0,20);const uu=String(m.u||'').replace(/[^\w\-]/g,'').slice
 if(!/^[\w\- ]+$/.test(code)){send(c,{err:'bad room code'});return}
 let s=rooms.get(code);if(!s){s=new Set();rooms.set(code,s)}
 if(s.size>=8){send(c,{err:'room full'});return}
-c.room=code;s.add(c);send(c,{id:c.id,ver:5});
+c.room=code;s.add(c);send(c,{id:c.id,ver:7});
 for(const o of s)if(o!==c&&o.st)send(c,{p:o.id,d:o.st});
 return}
 if(typeof m.v=='string'&&c.room){
