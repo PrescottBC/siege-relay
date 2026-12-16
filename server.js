@@ -20,6 +20,11 @@ if(s.size>=8){send(c,{err:'room full'});return}
 c.room=code;s.add(c);send(c,{id:c.id});
 for(const o of s)if(o!==c&&o.st)send(c,{p:o.id,d:o.st});
 return}
+if(typeof m.v=='string'&&c.room){
+const nv=Date.now();if(nv-(c.v0||0)>1000){c.v0=nv;c.vn=0}
+if(++c.vn>30||m.v.length>1400)return;
+const fv=frame(1,Buffer.from(JSON.stringify({p:c.id,v:m.v})));for(const o of rooms.get(c.room))if(o!==c&&!o.s.destroyed&&o.s.writableLength<100000){try{o.s.write(fv)}catch(e){}}
+return}
 if(m.d&&typeof m.d=='object'&&c.room){
 const now=Date.now();if(now-c.t0>1000){c.t0=now;c.n=0}
 if(++c.n>40)return;
