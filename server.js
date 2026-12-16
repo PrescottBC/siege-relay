@@ -17,7 +17,7 @@ const code=m.j.slice(0,20);
 if(!/^[\w\- ]+$/.test(code)){send(c,{err:'bad room code'});return}
 let s=rooms.get(code);if(!s){s=new Set();rooms.set(code,s)}
 if(s.size>=8){send(c,{err:'room full'});return}
-c.room=code;s.add(c);send(c,{id:c.id});
+c.room=code;s.add(c);send(c,{id:c.id,ver:4});
 for(const o of s)if(o!==c&&o.st)send(c,{p:o.id,d:o.st});
 return}
 if(typeof m.v=='string'&&c.room){
