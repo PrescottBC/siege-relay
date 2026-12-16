@@ -1,6 +1,6 @@
 const http=require('http'),crypto=require('crypto');
 const PORT=process.env.PORT||8080,rooms=new Map();
-const srv=http.createServer((q,r)=>{r.end('Endless Siege relay OK\n')});
+const srv=http.createServer((q,r)=>{r.end('Endless Siege relay OK v4 (voice)\n')});
 const G='258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
 function frame(op,b){const n=b.length;let h;
 if(n<126)h=Buffer.from([128|op,n]);
