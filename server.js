@@ -1,9 +1,11 @@
 const http=require('http'),crypto=require('crypto'),fs=require('fs');
-const ADMH=process.env.ADMH||'eaec57066ac1fb12f3dc53b71f7cd621eb40da917a775cd1b589f09cdf408575',BF=process.env.BANFILE||'bans.json',bans=new Map();
+const ADMH=process.env.ADMH||'eaec57066ac1fb12f3dc53b71f7cd621eb40da917a775cd1b589f09cdf408575',MODH=process.env.MODH||'79020d73faa5aa98fd00f14b3222aa4809068c3c216c235cc2b2beca7771b072',BF=process.env.BANFILE||'bans.json',MF=process.env.MODFILE||'modrev.json',bans=new Map(),modrev=new Set();
+try{for(const u of JSON.parse(fs.readFileSync(MF,'utf8')))modrev.add(String(u))}catch(e){}
+function saveMods(){try{fs.writeFileSync(MF,JSON.stringify([...modrev]))}catch(e){}}
 try{for(const b of JSON.parse(fs.readFileSync(BF,'utf8')))if(b&&b.u)bans.set(String(b.u),b)}catch(e){}
 function saveBans(){try{fs.writeFileSync(BF,JSON.stringify([...bans.values()]))}catch(e){}}
 const PORT=process.env.PORT||8080,rooms=new Map();
-const srv=http.createServer((q,r)=>{r.end('Endless Siege relay OK v7 (voice+bans, owners protected)\n')});
+const srv=http.createServer((q,r)=>{r.end('Endless Siege relay OK v7 (voice+bans+mods, owners protected)\n')});
 const G='258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
 function frame(op,b){const n=b.length;let h;
 if(n<126)h=Buffer.from([128|op,n]);
@@ -15,11 +17,17 @@ function drop(c){if(c.gone)return;c.gone=1;try{c.s.destroy()}catch(e){}
 if(c.room){const s=rooms.get(c.room);if(s){s.delete(c);for(const o of s)send(o,{x:c.id});if(!s.size)rooms.delete(c.room)}}}
 function adminOp(c,a){c.ab=(c.ab||0);if(c.ab>=10){return}
 const h=crypto.createHash('sha256').update(String(a.code||'')).digest('hex');
-if(h!==ADMH){c.ab++;send(c,{ae:'bad code'});return}if(a.op=='revoke'){c.adm=0;return}c.adm=1;
+const owner=h===ADMH,mod=h===MODH;
+if(!owner&&!mod){c.ab++;send(c,{ae:'bad code'});return}
+const cu=c.u||String(a.u||'').replace(/[^\w\-]/g,'').slice(0,16);
+if(mod&&!owner&&cu&&modrev.has(cu)){c.mod=0;send(c,{ae:'revoked'});return}
+if(owner){c.adm=1}else if(!c.adm){c.mod=1;if(!c.u)c.u=cu}
+if(a.op=='revoke'){c.adm=0;c.mod=0;return}
 const list=()=>send(c,{bl:[...bans.values()].map(b=>({u:b.u,nm:b.nm,at:b.at}))});
 if(a.op=='list'){list();return}
-if(a.op=='unban'){bans.delete(String(a.u||''));saveBans();list();return}
-if(a.op=='ban'&&c.room){const s=rooms.get(c.room);if(s)for(const o of s){if(o.id===String(a.t||'')&&o!==c&&!o.adm){const u=o.u||(o.st&&String(o.st.uid||'').slice(0,16))||'';if(u){bans.set(u,{u,nm:String((o.st&&o.st.nm)||'?').slice(0,28),at:Date.now()});saveBans()}send(o,{ban:1});setTimeout(()=>drop(o),300)}}list()}}
+if(a.op=='unban'){if(!c.adm)return;bans.delete(String(a.u||''));saveBans();list();return}
+if(a.op=='modoff'){if(!c.adm||!c.room)return;const s=rooms.get(c.room);if(s)for(const o of s){if(o.id===String(a.t||'')&&o!==c&&o.mod&&!o.adm){const u=o.u||(o.st&&String(o.st.uid||'').slice(0,16))||'';if(u){modrev.add(u);saveMods()}o.mod=0;if(o.st)o.st.mod=0;send(o,{modoff:1});const fr=frame(1,Buffer.from(JSON.stringify({p:o.id,d:{mod:0}})));for(const q of s)if(!q.s.destroyed){try{q.s.write(fr)}catch(e){}}}}return}
+if(a.op=='ban'&&c.room){const s=rooms.get(c.room);if(s)for(const o of s){if(o.id===String(a.t||'')&&o!==c&&!o.adm&&(c.adm||!o.mod)){const u=o.u||(o.st&&String(o.st.uid||'').slice(0,16))||'';if(u){bans.set(u,{u,nm:String((o.st&&o.st.nm)||'?').slice(0,28),at:Date.now()});saveBans()}send(o,{ban:1});setTimeout(()=>drop(o),300)}}list()}}
 function onMsg(c,t){let m;try{m=JSON.parse(t)}catch(e){return}
 if(!m||typeof m!='object')return;
 if(m.a&&typeof m.a=='object'){adminOp(c,m.a);return}
@@ -40,8 +48,9 @@ if(m.d&&typeof m.d=='object'&&c.room){
 const now=Date.now();if(now-c.t0>1000){c.t0=now;c.n=0}
 if(++c.n>40)return;
 if(!c.st)c.st={};
-for(const k of Object.keys(m.d)){if(k=='__proto__'||k=='constructor')continue;c.st[k]=m.d[k]}
-const fr=frame(1,Buffer.from(JSON.stringify({p:c.id,d:m.d})));for(const o of rooms.get(c.room))if(o!==c&&!o.s.destroyed&&o.s.writableLength<200000){try{o.s.write(fr)}catch(e){}}}}
+const dd={};for(const k of Object.keys(m.d)){if(k=='__proto__'||k=='constructor')continue;if(k=='adm'){dd.adm=c.adm?1:0;continue}if(k=='mod'){dd.mod=c.mod&&!c.adm?1:0;continue}if((k=='kk'||k=='bn')&&!c.adm&&!c.mod)continue;dd[k]=m.d[k]}
+for(const k of Object.keys(dd))c.st[k]=dd[k];
+const fr=frame(1,Buffer.from(JSON.stringify({p:c.id,d:dd})));for(const o of rooms.get(c.room))if(o!==c&&!o.s.destroyed&&o.s.writableLength<200000){try{o.s.write(fr)}catch(e){}}}}
 function onData(c,d){
 c.buf=Buffer.concat([c.buf,d]);
 if(c.buf.length>50000){drop(c);return}
